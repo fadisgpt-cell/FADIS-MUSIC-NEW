@@ -17,18 +17,26 @@ jobs:
       - name: Find and extract project archive
         run: |
           mkdir extracted
+
           ZIP_FILE=$(find . -maxdepth 1 -name '*.zip' -print -quit)
+
           if [ -z "$ZIP_FILE" ]; then
             echo "Project ZIP archive not found"
             exit 1
           fi
+
           unzip -q "$ZIP_FILE" -d extracted
-          PROJECT_DIR=$(dirname "$(find extracted -name settings.gradle.kts -print -quit)")
-          if [ -z "$PROJECT_DIR" ]; then
+
+          PROJECT_FILE=$(find extracted -name settings.gradle.kts -print -quit)
+
+          if [ -z "$PROJECT_FILE" ]; then
             echo "settings.gradle.kts not found"
             exit 1
           fi
-          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+
+          PROJECT_DIR=$(dirname "$PROJECT_FILE")
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -40,6 +48,22 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+
+      - name: Fix Java and Kotlin JVM targets
+        run: |
+          cat >> "$PROJECT_DIR/app/build.gradle.kts" <<'EOF'
+
+          tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
+              sourceCompatibility = "17"
+              targetCompatibility = "17"
+          }
+
+          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+              compilerOptions {
+                  jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+              }
+          }
+          EOF
 
       - name: Build debug APK
         run: |
